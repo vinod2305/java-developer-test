@@ -1,48 +1,56 @@
 # Java Developer Test - Quick Summary
 
-## What You Need to Do
+## Implementation Status
 
-### Required Tasks (2–3 hours)
+All phases complete. See [CANDIDATE_CHECKLIST.md](./CANDIDATE_CHECKLIST.md) for the full breakdown.
 
-1. **Add User Creation** – `POST /api/users` (in Java backend)
-   - Validate input (`name`, `email`, `role`)
-   - Generate unique ID
-   - Return 201 with created user
+---
 
-2. **Add Task Creation** – `POST /api/tasks`
-   - Validate input (`title`, `status`, `userId`)
-   - Validate status enum and userId exists
-   - Return 201 with created task
+## Phase 2 — Core Requirements ✅
 
-3. **Add Task Update** – `PUT /api/tasks/{id}`
-   - Support partial updates
-   - Validate status and userId if provided
-   - Return 404 if not found
+| Task | Endpoint | Status |
+|------|----------|--------|
+| User creation | `POST /api/users` | Done — validates name/email/role, returns 201 |
+| Task creation | `POST /api/tasks` | Done — validates title/status enum/userId, returns 201 |
+| Task update | `PUT /api/tasks/{id}` | Done — partial update, 404 if not found |
+| Request logging | `RequestLoggingInterceptor` | Done — logs method/path/status/duration via SLF4J |
 
-4. **Add Request Logging**
-   - Log method, path, status, duration for all Java backend requests
-   - Use structured logging (e.g., SLF4J + Logback)
+## Phase 3 — Advanced Requirements ✅
 
-### Optional Tasks (2–3 hours)
+| Feature | Implementation |
+|---------|----------------|
+| Data persistence | H2 file-based database (`./data/appdb`) via Spring Data JPA |
+| Caching with expiration | Caffeine cache, 60-second TTL, `@CacheEvict` on writes |
+| Request validation middleware | `GlobalExceptionHandler` (`@RestControllerAdvice`) — handles malformed JSON, type mismatches |
+| Enhanced health check | `GET /health` returns `status`, `version`, `uptime`, `timestamp` |
 
-- Data persistence (e.g., JSON/file or database)
-- Caching layer
-- Request validation middleware/filter
-- Enhanced health checks
+## Phase 4 — Code Quality ✅
 
-### Code Quality (Ongoing)
+| Area | Details |
+|------|---------|
+| Tests | 45 tests — `DataStoreTest` (17 unit), `UserControllerTest` (12), `TaskControllerTest` (16) |
+| Documentation | Javadoc on all key classes/methods; API reference in `java-backend/README.md` |
+| Code organisation | Packages: `controller`, `service`, `repository`, `dto`, `model`, `filter`, `interceptor`, `exception`, `config` |
+| Error handling | Specific 400 messages per field; 404 with body; 500 via `@RestControllerAdvice`; nothing leaked |
 
-- Write unit and integration tests
-- Follow Java & Spring Boot best practices
-- Add documentation
-- Handle errors properly
+## Phase 5 — Bonus Tasks ✅
 
-## Evaluation
+| Feature | Implementation |
+|---------|----------------|
+| API key authentication | `ApiKeyAuthFilter` — `X-API-Key` header on `/api/**`; enabled via `api.auth.enabled=true` |
+| Rate limiting | `RateLimitFilter` — sliding window 60 req/min per IP; `X-RateLimit-*` response headers |
+| Metrics/observability | Spring Boot Actuator — `/actuator/health` (DB + disk), `/actuator/metrics` (59 metrics) |
+| Database integration | Spring Data JPA + H2; `UserRepository`, `TaskRepository`; H2 console at `/h2-console` |
 
-- **60%** – Technical correctness and code quality
-- **25%** – Java/Spring best practices and idioms
-- **15%** – Problem solving and architecture
+---
+
+## Evaluation Criteria
+
+- **60%** — Technical correctness and code quality
+- **25%** — Java/Spring best practices and idioms
+- **15%** — Problem solving and architecture
 
 ## Full Details
 
-See [TEST_REQUIREMENTS.md](./TEST_REQUIREMENTS.md) for complete requirements.
+See [TEST_REQUIREMENTS.md](./TEST_REQUIREMENTS.md) for the original requirements.  
+See [GETTING_STARTED.md](./GETTING_STARTED.md) for setup and running instructions.

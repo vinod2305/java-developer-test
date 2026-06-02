@@ -12,7 +12,7 @@ Welcome! This guide will help you get started with the **Java** test project.
 
 ### Prerequisites
 
-- **Java 11 or higher**
+- **Java 11 or higher** (Java 17 / Temurin recommended)
   ```bash
   java -version
   ```
@@ -20,6 +20,7 @@ Welcome! This guide will help you get started with the **Java** test project.
 - **Maven 3.6+**
   ```bash
   mvn -version
+  # macOS: brew install maven
   ```
 
 - **Node.js 16 or higher**
@@ -52,14 +53,15 @@ From the `java-test/` folder:
 
 ## Step 3: Start the Services
 
-**Important**: Start services in this order (inside `java-test/`):
+**Important**: Start services in this order:
 
 ### Terminal 1: Java Backend
 ```bash
 cd java-backend
 mvn spring-boot:run
+# OR: java -jar target/java-backend-1.0.0.jar
 ```
-You should see: `Started Application in ... seconds` and the server on `http://localhost:8080`.
+You should see: `Started Application in ... seconds` — server on `http://localhost:8080`.
 
 ### Terminal 2: Node.js Backend
 ```bash
@@ -78,7 +80,7 @@ You should see: `Local: http://localhost:5173`.
 ## Step 4: Verify Everything Works
 
 1. **Open the frontend**: http://localhost:5173
-   - You should see users and tasks displayed
+   - Users and tasks should be displayed
    - Health status should show "ok"
 
 2. **Test Java backend directly**:
@@ -86,9 +88,10 @@ You should see: `Local: http://localhost:5173`.
    curl http://localhost:8080/health
    curl http://localhost:8080/api/users
    curl http://localhost:8080/api/tasks
+   curl http://localhost:8080/actuator/health   # Actuator endpoint
    ```
 
-3. **Test Node.js backend**:
+3. **Test Node.js backend** (full chain):
    ```bash
    curl http://localhost:3000/health
    curl http://localhost:3000/api/users
@@ -99,60 +102,86 @@ You should see: `Local: http://localhost:5173`.
 ### Java Backend Structure
 
 ```
-java-backend/
-├── src/main/java/com/developer/test/
-│   ├── Application.java        # Entry point, starts server
-│   ├── controller/             # HTTP controllers
-│   ├── dto/                    # Response DTOs
-│   ├── model/                  # Entities (User, Task)
-│   └── service/                # DataStore and business logic
-└── src/main/resources/
-    └── application.properties
+java-backend/src/main/java/com/developer/test/
+├── Application.java              # Entry point (@SpringBootApplication, @EnableCaching)
+├── config/
+│   └── WebConfig.java            # Registers RequestLoggingInterceptor
+├── controller/
+│   ├── HealthController.java     # GET /health
+│   ├── StatsController.java      # GET /api/stats
+│   ├── TaskController.java       # GET, POST /api/tasks; PUT /api/tasks/{id}
+│   └── UserController.java       # GET, POST /api/users; GET /api/users/{id}
+├── dto/                          # Request/response shapes
+│   ├── CreateTaskRequest.java
+│   ├── CreateUserRequest.java
+│   ├── ErrorResponse.java        # {"error":"..."} for 4xx responses
+│   ├── HealthResponse.java
+│   ├── StatsResponse.java
+│   ├── TasksResponse.java
+│   ├── UpdateTaskRequest.java    # All fields nullable — partial update
+│   └── UsersResponse.java
+├── exception/
+│   └── GlobalExceptionHandler.java  # @RestControllerAdvice — malformed JSON, type mismatches
+├── filter/
+│   ├── ApiKeyAuthFilter.java     # X-API-Key auth on /api/** (enable via api.auth.enabled=true)
+│   └── RateLimitFilter.java      # Sliding-window 60 req/min per IP; X-RateLimit-* headers
+├── interceptor/
+│   └── RequestLoggingInterceptor.java  # Logs method/path/status/duration for every request
+├── model/
+│   ├── Task.java                 # @Entity — persisted to H2
+│   └── User.java                 # @Entity — persisted to H2
+├── repository/
+│   ├── TaskRepository.java       # JpaRepository + findByStatus, findByUserId, countByStatus
+│   └── UserRepository.java       # JpaRepository
+└── service/
+    └── DataStore.java            # Service layer — JPA repos + Caffeine caching
 ```
 
-**Key Files to Review**:
-- `service/DataStore.java` – how data is stored and accessed
-- `controller/*.java` – how HTTP endpoints are handled
-- `Application.java` – how the server is started
+### Implemented Endpoints
 
-### Current Endpoints
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/health` | Health + uptime + version |
+| GET | `/api/users` | All users |
+| GET | `/api/users/{id}` | Single user (404 if not found) |
+| POST | `/api/users` | Create user — validates name/email/role |
+| GET | `/api/tasks` | All tasks (filter via `?status=` / `?userId=`) |
+| POST | `/api/tasks` | Create task — validates title/status enum/userId |
+| PUT | `/api/tasks/{id}` | Partial update — 404 if not found |
+| GET | `/api/stats` | Aggregate counts by status |
+| GET | `/actuator/health` | Spring Boot health (DB + disk) |
+| GET | `/actuator/metrics` | 59 JVM + HTTP metrics |
+| GET | `/actuator/info` | App name/version |
+| GET | `/h2-console` | H2 database console (dev only) |
 
-**GET endpoints** (already implemented):
-- `GET /health` – Health check
-- `GET /api/users` – Get all users
-- `GET /api/users/{id}` – Get user by ID
-- `GET /api/tasks` – Get all tasks (supports `?status=` and `?userId=` query params)
-- `GET /api/stats` – Get statistics
+### Running Tests
 
-**POST/PUT endpoints** (you need to implement in Java):
-- `POST /api/users` – Create new user
-- `POST /api/tasks` – Create new task
-- `PUT /api/tasks/{id}` – Update existing task
+```bash
+mvn test
+# 45 tests: DataStoreTest (17) + UserControllerTest (12) + TaskControllerTest (16)
+```
 
-## Step 6: Start Implementing
+## Step 6: Key Configuration
 
-### Recommended Order
+All settings in `java-backend/src/main/resources/application.properties`:
 
-1. **Start with User Creation** (`POST /api/users`)
-2. **Then Task Creation** (`POST /api/tasks`)
-3. **Then Task Update** (`PUT /api/tasks/{id}`)
-4. **Finally Logging** (request logging in Java backend)
+```properties
+# API key auth (off by default)
+api.auth.enabled=false
+api.keys=dev-key-abc123,admin-key-xyz789
 
-### Tips
+# Rate limiting
+rate.limit.requests-per-minute=60
 
-- **Read the existing code first** – Understand patterns before adding new code
-- **Test as you go** – Use `curl` or Postman to test endpoints
-- **Write tests early** – Don't wait until the end
-- **Check the checklist** – Use `CANDIDATE_CHECKLIST.md` to track progress
+# H2 database (file-based — data persists across restarts)
+spring.datasource.url=jdbc:h2:file:./data/appdb
 
-## Step 7: Testing Your Code
+# Cache (Caffeine, 60-second TTL)
+spring.cache.caffeine.spec=maximumSize=500,expireAfterWrite=60s
+```
 
-You can add JUnit tests later if you have time; focus first on getting the core endpoints and logging working.
-
-## Getting Help
-
-- **Java & Spring Boot Docs**
-- **Review existing code** – The codebase has examples of patterns to follow
-- **Ask questions** – If requirements are unclear, ask for clarification
-
-**Good luck!** 🚀
+To enable API key auth:
+```bash
+java -jar target/java-backend-1.0.0.jar --api.auth.enabled=true --api.keys=my-secret-key
+# Then: curl -H "X-API-Key: my-secret-key" http://localhost:8080/api/users
+```
