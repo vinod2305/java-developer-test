@@ -1,5 +1,6 @@
 package com.developer.test.service;
 
+import com.developer.test.dto.UpdateTaskRequest;
 import com.developer.test.model.Task;
 import com.developer.test.model.User;
 import com.developer.test.dto.StatsResponse;
@@ -38,6 +39,41 @@ public class DataStore {
 
     public User getUserById(int id) {
         return users.get(id);
+    }
+
+    public User addUser(User user) {
+        int id = nextUserId.getAndIncrement();
+        user.setId(id);
+        users.put(id, user);
+        return user;
+    }
+
+    public boolean userExists(int id) {
+        return users.containsKey(id);
+    }
+
+    public Task addTask(Task task) {
+        int id = nextTaskId.getAndIncrement();
+        task.setId(id);
+        tasks.put(id, task);
+        return task;
+    }
+
+    public Task updateTask(int id, UpdateTaskRequest req) {
+        Task task = tasks.get(id);
+        if (task == null) {
+            return null;
+        }
+        if (req.getTitle() != null) {
+            task.setTitle(req.getTitle());
+        }
+        if (req.getStatus() != null) {
+            task.setStatus(req.getStatus());
+        }
+        if (req.getUserId() != null) {
+            task.setUserId(req.getUserId());
+        }
+        return task;
     }
 
     public List<Task> getTasks(String status, String userId) {
