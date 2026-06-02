@@ -4,6 +4,7 @@ import com.developer.test.dto.StatsResponse;
 import com.developer.test.dto.UpdateTaskRequest;
 import com.developer.test.model.Task;
 import com.developer.test.model.User;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -17,7 +18,8 @@ class DataStoreTest {
 
     @BeforeEach
     void setUp() {
-        dataStore = new DataStore(); // fresh seeded store: 3 users (id 1-3), 3 tasks (id 1-3)
+        // Empty dataFilePath disables file I/O so tests are fully in-memory and isolated
+        dataStore = new DataStore("", new ObjectMapper());
     }
 
     // ── addUser ──────────────────────────────────────────────────────────────
