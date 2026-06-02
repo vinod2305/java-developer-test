@@ -1,0 +1,21 @@
+# Maven
+**/target/
+*.class
+
+# Node
+**/node_modules/
+**/dist/
+
+# Env
+**/.env
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+
+# IDE
+.idea/
+*.iml
+.vscode/
