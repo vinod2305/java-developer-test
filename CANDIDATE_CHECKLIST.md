@@ -90,10 +90,10 @@ Use this checklist to track your progress through the **Java developer** test.
 
 ## Phase 5: Bonus Tasks (Optional)
 
-- [ ] Authentication/API keys
-- [ ] Rate limiting
-- [ ] Metrics/observability
-- [ ] Database integration
+- [x] Authentication/API keys (`ApiKeyAuthFilter` — `X-API-Key` header on `/api/**`; enabled via `api.auth.enabled=true`)
+- [x] Rate limiting (`RateLimitFilter` — sliding window, 60 req/min per IP; `X-RateLimit-Remaining` header on every response)
+- [x] Metrics/observability (Spring Boot Actuator — `/actuator/health`, `/actuator/metrics` (59 metrics), `/actuator/info`)
+- [x] Database integration (H2 file-based + Spring Data JPA — `UserRepository`, `TaskRepository`; H2 console at `/h2-console`)
 
 ## Submission
 
