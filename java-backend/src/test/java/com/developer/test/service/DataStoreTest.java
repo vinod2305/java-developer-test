@@ -4,184 +4,196 @@ import com.developer.test.dto.StatsResponse;
 import com.developer.test.dto.UpdateTaskRequest;
 import com.developer.test.model.Task;
 import com.developer.test.model.User;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.BeforeEach;
+import com.developer.test.repository.TaskRepository;
+import com.developer.test.repository.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
+/**
+ * Unit tests for {@link DataStore} with mocked JPA repositories.
+ * Tests focus on the service-layer logic (dispatch, partial-update semantics,
+ * stats aggregation) rather than database behaviour.
+ */
+@ExtendWith(MockitoExtension.class)
 class DataStoreTest {
 
-    private DataStore dataStore;
+    @Mock UserRepository userRepository;
+    @Mock TaskRepository taskRepository;
+    @InjectMocks DataStore dataStore;
+    // Note: @PostConstruct (seedIfEmpty) is NOT called by Mockito — that's intentional.
 
-    @BeforeEach
-    void setUp() {
-        // Empty dataFilePath disables file I/O so tests are fully in-memory and isolated
-        dataStore = new DataStore("", new ObjectMapper());
-    }
-
-    // ── addUser ──────────────────────────────────────────────────────────────
+    // ── getUsers ──────────────────────────────────────────────────────────────
 
     @Test
-    void addUser_assignsNextAvailableId() {
-        User user = dataStore.addUser(new User(0, "Alice", "alice@test.com", "developer"));
-        assertEquals(4, user.getId());
+    void getUsers_delegatesToRepository() {
+        List<User> expected = List.of(new User(1, "Alice", "a@a.com", "dev"));
+        when(userRepository.findAll()).thenReturn(expected);
+        assertEquals(expected, dataStore.getUsers());
+        verify(userRepository).findAll();
+    }
+
+    // ── getUserById ───────────────────────────────────────────────────────────
+
+    @Test
+    void getUserById_found_returnsUser() {
+        User user = new User(1, "Alice", "a@a.com", "dev");
+        when(userRepository.findById(1)).thenReturn(Optional.of(user));
+        assertEquals(user, dataStore.getUserById(1));
     }
 
     @Test
-    void addUser_secondUserGetsIncrementedId() {
-        dataStore.addUser(new User(0, "Alice", "a@a.com", "dev"));
-        User second = dataStore.addUser(new User(0, "Bob", "b@b.com", "dev"));
-        assertEquals(5, second.getId());
+    void getUserById_notFound_returnsNull() {
+        when(userRepository.findById(999)).thenReturn(Optional.empty());
+        assertNull(dataStore.getUserById(999));
     }
 
-    @Test
-    void addUser_appearsInGetUsers() {
-        dataStore.addUser(new User(0, "Alice", "alice@test.com", "developer"));
-        List<User> users = dataStore.getUsers();
-        assertEquals(4, users.size());
-        assertTrue(users.stream().anyMatch(u -> u.getName().equals("Alice")));
-    }
-
-    // ── userExists ───────────────────────────────────────────────────────────
+    // ── userExists ────────────────────────────────────────────────────────────
 
     @Test
-    void userExists_trueForAllSeededUsers() {
+    void userExists_delegatesToExistsById() {
+        when(userRepository.existsById(1)).thenReturn(true);
+        when(userRepository.existsById(999)).thenReturn(false);
         assertTrue(dataStore.userExists(1));
-        assertTrue(dataStore.userExists(2));
-        assertTrue(dataStore.userExists(3));
-    }
-
-    @Test
-    void userExists_falseForNonExistentUser() {
         assertFalse(dataStore.userExists(999));
     }
 
+    // ── addUser ───────────────────────────────────────────────────────────────
+
     @Test
-    void userExists_trueAfterAddingUser() {
-        User u = dataStore.addUser(new User(0, "Alice", "a@a.com", "dev"));
-        assertTrue(dataStore.userExists(u.getId()));
+    void addUser_callsSaveAndReturnsSavedEntity() {
+        User input = new User(null, "Alice", "a@a.com", "dev");
+        User saved = new User(4, "Alice", "a@a.com", "dev");
+        when(userRepository.save(input)).thenReturn(saved);
+        User result = dataStore.addUser(input);
+        assertEquals(4, result.getId());
+        verify(userRepository).save(input);
+    }
+
+    // ── getTasks dispatch ─────────────────────────────────────────────────────
+
+    @Test
+    void getTasks_noFilter_callsFindAll() {
+        when(taskRepository.findAll()).thenReturn(List.of());
+        dataStore.getTasks(null, null);
+        verify(taskRepository).findAll();
+    }
+
+    @Test
+    void getTasks_statusOnly_callsFindByStatus() {
+        when(taskRepository.findByStatus("pending")).thenReturn(List.of());
+        dataStore.getTasks("pending", null);
+        verify(taskRepository).findByStatus("pending");
+    }
+
+    @Test
+    void getTasks_userIdOnly_callsFindByUserId() {
+        when(taskRepository.findByUserId(1)).thenReturn(List.of());
+        dataStore.getTasks(null, "1");
+        verify(taskRepository).findByUserId(1);
+    }
+
+    @Test
+    void getTasks_bothFilters_callsFindByStatusAndUserId() {
+        when(taskRepository.findByStatusAndUserId("pending", 1)).thenReturn(List.of());
+        dataStore.getTasks("pending", "1");
+        verify(taskRepository).findByStatusAndUserId("pending", 1);
+    }
+
+    @Test
+    void getTasks_emptyStringFilter_treatedAsNoFilter() {
+        when(taskRepository.findAll()).thenReturn(List.of());
+        dataStore.getTasks("", "");
+        verify(taskRepository).findAll();
     }
 
     // ── addTask ───────────────────────────────────────────────────────────────
 
     @Test
-    void addTask_assignsNextAvailableId() {
-        Task task = dataStore.addTask(new Task(0, "New task", "pending", 1));
-        assertEquals(4, task.getId());
+    void addTask_callsSaveAndReturnsSavedEntity() {
+        Task input = new Task(null, "New task", "pending", 1);
+        Task saved = new Task(4, "New task", "pending", 1);
+        when(taskRepository.save(input)).thenReturn(saved);
+        Task result = dataStore.addTask(input);
+        assertEquals(4, result.getId());
+        verify(taskRepository).save(input);
+    }
+
+    // ── updateTask ────────────────────────────────────────────────────────────
+
+    @Test
+    void updateTask_notFound_returnsNull() {
+        when(taskRepository.findById(999)).thenReturn(Optional.empty());
+        assertNull(dataStore.updateTask(999, new UpdateTaskRequest()));
+        verify(taskRepository, never()).save(any());
     }
 
     @Test
-    void addTask_appearsInGetTasks() {
-        dataStore.addTask(new Task(0, "New task", "pending", 1));
-        assertEquals(4, dataStore.getTasks(null, null).size());
-    }
+    void updateTask_statusOnly_updatesStatusAndSaves() {
+        Task existing = new Task(1, "Auth", "pending", 1);
+        when(taskRepository.findById(1)).thenReturn(Optional.of(existing));
+        when(taskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-    // ── updateTask ───────────────────────────────────────────────────────────
-
-    @Test
-    void updateTask_returnsNullForNonExistentId() {
         UpdateTaskRequest req = new UpdateTaskRequest();
         req.setStatus("completed");
-        assertNull(dataStore.updateTask(999, req));
+        Task result = dataStore.updateTask(1, req);
+
+        assertEquals("completed", result.getStatus());
+        assertEquals("Auth", result.getTitle()); // unchanged
+        verify(taskRepository).save(existing);
     }
 
     @Test
-    void updateTask_updatesStatusOnly() {
-        UpdateTaskRequest req = new UpdateTaskRequest();
-        req.setStatus("completed");
-        Task updated = dataStore.updateTask(1, req);
-        assertNotNull(updated);
-        assertEquals("completed", updated.getStatus());
-        assertEquals("Implement authentication", updated.getTitle()); // unchanged
-        assertEquals(1, updated.getUserId());                         // unchanged
-    }
+    void updateTask_allFields_updatesAllAndSaves() {
+        Task existing = new Task(1, "Auth", "pending", 1);
+        when(taskRepository.findById(1)).thenReturn(Optional.of(existing));
+        when(taskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-    @Test
-    void updateTask_updatesTitleOnly() {
-        UpdateTaskRequest req = new UpdateTaskRequest();
-        req.setTitle("Refactored title");
-        Task updated = dataStore.updateTask(1, req);
-        assertEquals("Refactored title", updated.getTitle());
-        assertEquals("pending", updated.getStatus()); // unchanged
-    }
-
-    @Test
-    void updateTask_updatesAllFields() {
         UpdateTaskRequest req = new UpdateTaskRequest();
         req.setTitle("New title");
         req.setStatus("completed");
         req.setUserId(2);
-        Task updated = dataStore.updateTask(1, req);
-        assertEquals("New title", updated.getTitle());
-        assertEquals("completed", updated.getStatus());
-        assertEquals(2, updated.getUserId());
+        Task result = dataStore.updateTask(1, req);
+
+        assertEquals("New title", result.getTitle());
+        assertEquals("completed", result.getStatus());
+        assertEquals(2, result.getUserId());
     }
 
     @Test
-    void updateTask_emptyRequest_changesNothing() {
-        Task updated = dataStore.updateTask(1, new UpdateTaskRequest());
-        assertEquals("Implement authentication", updated.getTitle());
-        assertEquals("pending", updated.getStatus());
-        assertEquals(1, updated.getUserId());
+    void updateTask_emptyRequest_savesWithNoChanges() {
+        Task existing = new Task(1, "Auth", "pending", 1);
+        when(taskRepository.findById(1)).thenReturn(Optional.of(existing));
+        when(taskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Task result = dataStore.updateTask(1, new UpdateTaskRequest());
+
+        assertEquals("Auth", result.getTitle());
+        assertEquals("pending", result.getStatus());
+        assertEquals(1, result.getUserId());
     }
 
-    // ── getTasks filters ─────────────────────────────────────────────────────
+    // ── getStats ──────────────────────────────────────────────────────────────
 
     @Test
-    void getTasks_noFilter_returnsAll() {
-        assertEquals(3, dataStore.getTasks(null, null).size());
-    }
+    void getStats_aggregatesFromRepositoryCounts() {
+        when(userRepository.count()).thenReturn(3L);
+        when(taskRepository.count()).thenReturn(3L);
+        when(taskRepository.countByStatus("pending")).thenReturn(1L);
+        when(taskRepository.countByStatus("in-progress")).thenReturn(1L);
+        when(taskRepository.countByStatus("completed")).thenReturn(1L);
 
-    @Test
-    void getTasks_filterByStatus_pending() {
-        List<Task> result = dataStore.getTasks("pending", null);
-        assertEquals(1, result.size());
-        assertTrue(result.stream().allMatch(t -> t.getStatus().equals("pending")));
-    }
-
-    @Test
-    void getTasks_filterByStatus_inProgress() {
-        List<Task> result = dataStore.getTasks("in-progress", null);
-        assertEquals(1, result.size());
-        assertEquals("in-progress", result.get(0).getStatus());
-    }
-
-    @Test
-    void getTasks_filterByStatus_completed() {
-        List<Task> result = dataStore.getTasks("completed", null);
-        assertEquals(1, result.size());
-        assertEquals("completed", result.get(0).getStatus());
-    }
-
-    @Test
-    void getTasks_filterByUserId() {
-        List<Task> result = dataStore.getTasks(null, "1");
-        assertFalse(result.isEmpty());
-        assertTrue(result.stream().allMatch(t -> t.getUserId() == 1));
-    }
-
-    @Test
-    void getTasks_filterByStatusAndUserId() {
-        List<Task> result = dataStore.getTasks("pending", "1");
-        assertEquals(1, result.size());
-        assertEquals("pending", result.get(0).getStatus());
-        assertEquals(1, result.get(0).getUserId());
-    }
-
-    @Test
-    void getTasks_filterByUnknownStatus_returnsEmpty() {
-        List<Task> result = dataStore.getTasks("unknown", null);
-        assertTrue(result.isEmpty());
-    }
-
-    // ── getStats ─────────────────────────────────────────────────────────────
-
-    @Test
-    void getStats_reflectsSeededData() {
         StatsResponse stats = dataStore.getStats();
+
         assertEquals(3, stats.getUsers().getTotal());
         assertEquals(3, stats.getTasks().getTotal());
         assertEquals(1, stats.getTasks().getPending());
@@ -190,16 +202,14 @@ class DataStoreTest {
     }
 
     @Test
-    void getStats_updatesAfterAddingUser() {
-        dataStore.addUser(new User(0, "Alice", "a@a.com", "dev"));
-        assertEquals(4, dataStore.getStats().getUsers().getTotal());
-    }
+    void getStats_emptyDatabase_returnsZeros() {
+        when(userRepository.count()).thenReturn(0L);
+        when(taskRepository.count()).thenReturn(0L);
+        when(taskRepository.countByStatus(any())).thenReturn(0L);
 
-    @Test
-    void getStats_updatesAfterAddingTask() {
-        dataStore.addTask(new Task(0, "Extra", "pending", 1));
         StatsResponse stats = dataStore.getStats();
-        assertEquals(4, stats.getTasks().getTotal());
-        assertEquals(2, stats.getTasks().getPending());
+
+        assertEquals(0, stats.getUsers().getTotal());
+        assertEquals(0, stats.getTasks().getTotal());
     }
 }
