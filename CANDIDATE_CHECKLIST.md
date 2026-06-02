@@ -56,7 +56,7 @@ Use this checklist to track your progress through the **Java developer** test.
 
 ## Phase 3: Advanced Requirements (Optional)
 
-- [x] Data persistence (JSON file — serialises to `./data/datastore.json` on every write, loads on startup)
+- [x] Data persistence (H2 file-based database via Spring Data JPA — upgraded from JSON file in Phase 5; data survives restarts at `./data/appdb`)
 - [x] Caching layer with expiration (Caffeine, 60-second TTL, cache evicted on all writes)
 - [x] Request validation middleware/filter (`@RestControllerAdvice` — handles malformed JSON, wrong path variable types, unhandled exceptions)
 - [x] Enhanced health check (`GET /health` now returns `version`, `uptime`, and `timestamp`)
@@ -65,7 +65,7 @@ Use this checklist to track your progress through the **Java developer** test.
 ## Phase 4: Code Quality
 
 ### Testing
-- [x] Unit tests for service/data store (23 tests in `DataStoreTest`)
+- [x] Unit tests for service/data store (17 tests in `DataStoreTest`)
 - [x] Integration tests for HTTP endpoints (`UserControllerTest`, `TaskControllerTest`)
 - [x] Test error cases
 - [x] Test edge cases
@@ -134,6 +134,7 @@ Three-tier: React (5173) → Node.js/Express (3000) → Java Spring Boot (8080)
 
 ### Git History
 ```
+09a0c2e Add code review notes to submission checklist
 59505a5 Update GETTING_STARTED and TEST_SUMMARY to reflect completed implementation
 5f17ef4 Update checklist — Phase 5 bonus tasks complete
 1977b25 Add Phase 5 bonus: API key auth, rate limiting, Actuator metrics, H2 database
