@@ -17,6 +17,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * REST controller for user management.
+ *
+ * <p>Validation is performed inline (rather than via {@code @Valid} + {@code @ControllerAdvice})
+ * so that each field produces a specific, human-readable error message instead of
+ * a generic constraint-violation response.
+ */
 @RestController
 @RequestMapping("/api/users")
 @CrossOrigin(origins = "*")
@@ -28,12 +35,22 @@ public class UserController {
         this.dataStore = dataStore;
     }
 
+    /**
+     * GET /api/users
+     *
+     * @return all users wrapped in a {@link UsersResponse} with a count field
+     */
     @GetMapping
     public ResponseEntity<UsersResponse> getUsers() {
         List<User> users = dataStore.getUsers();
         return ResponseEntity.ok(new UsersResponse(users, users.size()));
     }
 
+    /**
+     * GET /api/users/{id}
+     *
+     * @return 200 with the user, or 404 with an error body if not found
+     */
     @GetMapping("/{id}")
     public ResponseEntity<?> getUserById(@PathVariable int id) {
         User user = dataStore.getUserById(id);
@@ -44,6 +61,13 @@ public class UserController {
         return ResponseEntity.ok(user);
     }
 
+    /**
+     * POST /api/users — creates a new user.
+     *
+     * <p>Required fields: {@code name}, {@code email} (must contain {@code @} and {@code .}),
+     * {@code role}. Returns 201 with the created user on success, or 400 with an
+     * {@link ErrorResponse} describing the first failing validation rule.
+     */
     @PostMapping
     public ResponseEntity<?> createUser(@RequestBody CreateUserRequest req) {
         if (isBlank(req.getName())) {
@@ -68,6 +92,7 @@ public class UserController {
         return s == null || s.trim().isEmpty();
     }
 
+    /** Basic email check: must contain {@code @} with a {@code .} after it. */
     private boolean isValidEmail(String email) {
         return email.contains("@") && email.contains(".")
                 && email.indexOf("@") < email.lastIndexOf(".");

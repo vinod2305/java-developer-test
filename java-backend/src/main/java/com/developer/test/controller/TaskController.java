@@ -23,6 +23,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * REST controller for task management.
+ *
+ * <p>Accepted status values are enforced against {@link #VALID_STATUSES} rather than
+ * an enum so the constraint is visible in one place and the error message can list
+ * all valid options explicitly.
+ */
 @RestController
 @RequestMapping("/api/tasks")
 @CrossOrigin(origins = "*")
@@ -37,6 +44,13 @@ public class TaskController {
         this.dataStore = dataStore;
     }
 
+    /**
+     * GET /api/tasks
+     *
+     * @param status optional filter — must match exactly (e.g. {@code "pending"})
+     * @param userId optional filter — tasks belonging to this user ID
+     * @return matching tasks wrapped in a {@link TasksResponse} with a count field
+     */
     @GetMapping
     public ResponseEntity<TasksResponse> getTasks(
             @RequestParam(required = false) String status,
@@ -45,6 +59,13 @@ public class TaskController {
         return ResponseEntity.ok(new TasksResponse(tasks, tasks.size()));
     }
 
+    /**
+     * POST /api/tasks — creates a new task.
+     *
+     * <p>Required fields: {@code title}, {@code status} (one of: pending, in-progress,
+     * completed), {@code userId} (must reference an existing user). Returns 201 with
+     * the created task, or 400 with an {@link ErrorResponse} on validation failure.
+     */
     @PostMapping
     public ResponseEntity<?> createTask(@RequestBody CreateTaskRequest req) {
         if (isBlank(req.getTitle())) {
@@ -69,6 +90,15 @@ public class TaskController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
+    /**
+     * PUT /api/tasks/{id} — partially updates an existing task.
+     *
+     * <p>Only fields present in the request body are updated; omitted fields retain
+     * their current values. Validates {@code status} and {@code userId} if provided.
+     *
+     * @return 200 with the updated task, 404 if the task does not exist,
+     *         or 400 on validation failure
+     */
     @PutMapping("/{id}")
     public ResponseEntity<?> updateTask(@PathVariable int id, @RequestBody UpdateTaskRequest req) {
         if (req.getStatus() != null && !VALID_STATUSES.contains(req.getStatus())) {

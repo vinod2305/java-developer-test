@@ -1,126 +1,175 @@
 # Java Backend
 
-This is the Java backend for the developer test project. It's built with Spring Boot and provides REST API endpoints for users and tasks.
+Spring Boot 2.7 REST API serving as the data source for the three-tier test project.
 
 ## Requirements
 
-- Java 11 or higher
-- Maven 3.6+
+- Java 11+ (tested on Java 17 / Temurin)
+- Maven 3.6+ (`brew install maven` on macOS)
 
-### Installing Maven
+## Running
 
-**Arch Linux / Manjaro:**
 ```bash
-sudo pacman -S maven
+mvn spring-boot:run
+# Server starts on http://localhost:8080
 ```
 
-**Ubuntu / Debian:**
+## Running Tests
+
 ```bash
-sudo apt-get update
-sudo apt-get install maven
+mvn test
+# 51 tests: 23 unit (DataStoreTest) + 28 controller (UserControllerTest + TaskControllerTest)
 ```
 
-**macOS (with Homebrew):**
-```bash
-brew install maven
+---
+
+## API Reference
+
+### Health
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/health` | Returns `{"status":"ok","message":"..."}` |
+
+---
+
+### Users
+
+#### GET /api/users
+Returns all users.
+
+**Response 200**
+```json
+{ "users": [{ "id": 1, "name": "John Doe", "email": "john@example.com", "role": "developer" }], "count": 1 }
 ```
 
-**Or download manually:**
-- Download from https://maven.apache.org/download.cgi
-- Extract and add to PATH
+#### GET /api/users/{id}
+**Response 200** — user object  
+**Response 404** — `{"error": "User not found"}`
+
+#### POST /api/users
+Creates a new user.
+
+**Request body**
+```json
+{ "name": "Alice", "email": "alice@example.com", "role": "developer" }
+```
+
+| Field | Required | Validation |
+|-------|----------|------------|
+| `name` | yes | non-blank |
+| `email` | yes | must contain `@` with a `.` after it |
+| `role` | yes | non-blank |
+
+**Response 201** — created user with assigned `id`  
+**Response 400** — `{"error": "<first failing rule>"}`
+
+---
+
+### Tasks
+
+#### GET /api/tasks
+Returns all tasks. Supports optional query params:
+
+| Param | Example | Effect |
+|-------|---------|--------|
+| `status` | `?status=pending` | Filter by status |
+| `userId` | `?userId=1` | Filter by user |
+
+Valid status values: `pending`, `in-progress`, `completed`
+
+**Response 200**
+```json
+{ "tasks": [{ "id": 1, "title": "Implement auth", "status": "pending", "userId": 1 }], "count": 1 }
+```
+
+#### POST /api/tasks
+Creates a new task.
+
+**Request body**
+```json
+{ "title": "New task", "status": "pending", "userId": 1 }
+```
+
+| Field | Required | Validation |
+|-------|----------|------------|
+| `title` | yes | non-blank |
+| `status` | yes | `pending`, `in-progress`, or `completed` |
+| `userId` | yes | must reference an existing user |
+
+**Response 201** — created task with assigned `id`  
+**Response 400** — `{"error": "<first failing rule>"}`
+
+#### PUT /api/tasks/{id}
+Partially updates an existing task. Only provided fields are changed; omitted fields keep their current values.
+
+**Request body** (all fields optional)
+```json
+{ "title": "Updated title", "status": "completed", "userId": 2 }
+```
+
+| Field | Validation (if provided) |
+|-------|--------------------------|
+| `status` | must be `pending`, `in-progress`, or `completed` |
+| `userId` | must reference an existing user |
+
+**Response 200** — updated task  
+**Response 404** — `{"error": "Task not found"}`  
+**Response 400** — `{"error": "<failing rule>"}`
+
+---
+
+### Stats
+
+#### GET /api/stats
+**Response 200**
+```json
+{ "users": { "total": 3 }, "tasks": { "total": 3, "pending": 1, "inProgress": 1, "completed": 1 } }
+```
+
+---
 
 ## Project Structure
 
 ```
-java-backend/
-├── src/
-│   ├── main/
-│   │   ├── java/com/developer/test/
-│   │   │   ├── Application.java          # Spring Boot main class
-│   │   │   ├── controller/               # REST controllers
-│   │   │   │   ├── HealthController.java
-│   │   │   │   ├── UserController.java
-│   │   │   │   ├── TaskController.java
-│   │   │   │   └── StatsController.java
-│   │   │   ├── model/                    # Entity models
-│   │   │   │   ├── User.java
-│   │   │   │   └── Task.java
-│   │   │   ├── dto/                      # Data transfer objects
-│   │   │   │   ├── UsersResponse.java
-│   │   │   │   ├── TasksResponse.java
-│   │   │   │   ├── StatsResponse.java
-│   │   │   │   └── HealthResponse.java
-│   │   │   └── service/                  # Business logic
-│   │   │       └── DataStore.java
-│   │   └── resources/
-│   │       └── application.properties
-│   └── test/                             # Test files (to be added)
-└── pom.xml                               # Maven configuration
+src/main/java/com/developer/test/
+├── Application.java
+├── config/WebConfig.java               # Registers RequestLoggingInterceptor
+├── controller/
+│   ├── HealthController.java
+│   ├── StatsController.java
+│   ├── TaskController.java             # GET, POST /api/tasks; PUT /api/tasks/{id}
+│   └── UserController.java             # GET, POST /api/users; GET /api/users/{id}
+├── dto/
+│   ├── CreateTaskRequest.java
+│   ├── CreateUserRequest.java
+│   ├── ErrorResponse.java              # {"error":"..."} for 4xx responses
+│   ├── HealthResponse.java
+│   ├── StatsResponse.java
+│   ├── TasksResponse.java
+│   ├── UpdateTaskRequest.java          # All fields nullable — partial update
+│   └── UsersResponse.java
+├── interceptor/
+│   └── RequestLoggingInterceptor.java  # Logs method/path/status/duration per request
+├── model/
+│   ├── Task.java
+│   └── User.java
+└── service/
+    └── DataStore.java                  # Thread-safe in-memory store
 ```
 
-## Running the Application
+---
 
-### Using Maven
+## Design Decisions
 
-```bash
-cd java-backend
-mvn spring-boot:run
-```
+**Thread safety — `ConcurrentHashMap` + `AtomicInteger`**  
+Spring MVC handles each request on a separate thread. `ConcurrentHashMap` allows concurrent reads and fine-grained locking per key without blocking the entire map. `AtomicInteger.getAndIncrement()` generates unique IDs without a `synchronized` block.
 
-### Using Java directly
+**Inline validation instead of `@Valid` + `@ControllerAdvice`**  
+Each check returns a specific error message (`"Email is required"` vs `"UserId is required"`). Bean Validation with a `@ControllerAdvice` produces the same behaviour but distributes the rules across annotations, the DTO, and an advice class — harder to read all constraints for one endpoint at a glance.
 
-```bash
-cd java-backend
-mvn clean package
-java -jar target/java-backend-1.0.0.jar
-```
+**`HandlerInterceptor` for logging instead of a servlet `Filter`**  
+Interceptors run inside Spring's `DispatcherServlet` and have access to the resolved handler — useful if per-controller logging is needed later. A servlet `Filter` runs before routing and cannot access Spring's handler context.
 
-The server will start on `http://localhost:8080`
-
-## API Endpoints
-
-### Health Check
-- `GET /health` - Returns health status
-
-### Users
-- `GET /api/users` - Get all users
-- `GET /api/users/{id}` - Get user by ID
-
-### Tasks
-- `GET /api/tasks` - Get all tasks
-- `GET /api/tasks?status={status}` - Filter tasks by status
-- `GET /api/tasks?userId={userId}` - Filter tasks by user ID
-- `GET /api/tasks?status={status}&userId={userId}` - Filter by both
-
-### Statistics
-- `GET /api/stats` - Get statistics about users and tasks
-
-## Current Implementation
-
-The backend currently implements:
-- ✅ Health check endpoint
-- ✅ GET endpoints for users and tasks
-- ✅ Statistics endpoint
-- ✅ Thread-safe in-memory data storage
-- ✅ CORS enabled for frontend integration
-
-## To Be Implemented (Phase 2)
-
-- ⏳ `POST /api/users` - Create new user
-- ⏳ `POST /api/tasks` - Create new task
-- ⏳ `PUT /api/tasks/{id}` - Update existing task
-- ⏳ Request logging middleware
-
-## Testing
-
-Run tests with:
-```bash
-mvn test
-```
-
-## Dependencies
-
-- Spring Boot 3.2.0
-- Spring Web (REST API)
-- Spring Validation
-- Jackson (JSON serialization)
+**Partial updates on `PUT /api/tasks/{id}`**  
+Only non-null fields from the request body are applied. This is technically PATCH semantics under a PUT route but matches the requirement of "support partial updates" while keeping the API simple — no need for a separate PATCH endpoint.
